@@ -1,0 +1,61 @@
+NOTES: TECH STACK PLAN FOR THIS REPO
+PyTorch observer, tracked in MLflow, in Docker, deployed on AWS
+===============================================================
+
+ROLE IN THE OVERALL STORY
+This repo is the ML engineering / MLOps piece. The Bayesian observer in goalrec/ stays as the
+exact reference; a learned observer in PyTorch is trained to predict the hidden goal (and later
+to choose where to look), with experiments tracked in MLflow and the model served from AWS.
+
+COMPONENTS
+1. Existing core (keep as is): goalrec/world.py, actor.py, observer.py, sensing.py, experiment.py.
+2. Data generation: simulate many episodes with the actor model and save trajectories
+   (partial observations + true goal) as training data.
+3. Learned observer (PyTorch): a small sequence model (GRU or a tiny transformer) that maps the
+   observation sequence to a probability over goals. Compared against the exact Bayesian posterior.
+4. Learned sensing policy (later): train the "where to look" choice with RL (e.g. policy gradient)
+   and compare with the greedy information-gain rule.
+5. Experiment tracking: MLflow runs with params, metrics (accuracy, log loss, steps to confident
+   guess) and the saved model.
+6. Serving: a FastAPI inference service in Docker, deployed on AWS (for example ECS Fargate or
+   App Runner), with the model loaded from the MLflow artifact.
+
+SUGGESTED FOLDER LAYOUT
+  goalrec/                 existing package (unchanged API)
+    data.py                generate and save simulated trajectories
+    models/
+      sequence_observer.py PyTorch model
+    train.py               training loop with MLflow logging
+    evaluate.py            compare learned vs Bayesian observer on held-out episodes
+  serve/
+    app.py                 FastAPI: POST /predict with an observation sequence
+    Dockerfile
+  configs/                 YAML training configs
+  infra/
+    README.md              AWS deploy steps (container registry, service, health check)
+  tests/                   pytest: data shapes, model forward pass, API contract
+  .github/workflows/ci.yml
+
+BUILD STEPS (in order)
+1. Write goalrec/data.py and generate a small dataset with fixed seeds.
+2. Build the PyTorch sequence observer and a training loop; overfit a tiny batch first.
+3. Log every run to MLflow (local tracking server is fine to start).
+4. Evaluate against the exact Bayesian observer: where does the learned one match or fall short?
+5. Add the FastAPI inference service and Dockerfile; test it locally with docker run.
+6. Deploy the container on AWS with a health check; keep it on the smallest size that works.
+7. GitHub Actions: ruff + pytest on every PR, plus a CPU-only smoke training run of a few steps.
+8. Later: train the sensing policy with RL and add it as a second model.
+
+SKILLS THIS SHOWS
+- Deep learning with PyTorch (sequence models, training loops, evaluation)
+- MLOps: MLflow experiment tracking, model artifacts, reproducible configs
+- Containerisation with Docker and cloud deployment on AWS
+- Probabilistic reasoning: Bayesian inference as a baseline for a learned model
+
+SHARED CONVENTIONS ACROSS ALL REPOS
+- Python 3.11+, pyproject.toml, ruff, pytest.
+- GitHub Actions CI on every push and pull request.
+- Secrets only in environment variables / GitHub Actions secrets.
+
+STATUS
+Plan only. The Bayesian core exists; the PyTorch, MLflow and AWS parts are not built yet.
